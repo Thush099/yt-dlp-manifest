@@ -1,0 +1,97 @@
+# yt-dlp-manifest
+
+Track yt-dlp downloads across runs — avoid re-downloading, validate archives, detect duplicates.
+
+If you archive YouTube channels or playlists with [yt-dlp](https://github.com/yt-dlp/yt-dlp), you've hit this: run the same command again and it re-downloads everything, or the `--download-archive` file gets corrupted and you lose track of what you have. `yt-dlp-manifest` solves both.
+
+## What it does
+
+- **Persistent manifest** — tracks every downloaded item (source, ID, title, file size, duration) in a JSON or text file
+- **Duplicate detection** — finds items with the same video ID across different sources
+- **Archive export** — generates clean `--download-archive` files for yt-dlp
+- **Statistics** — total size, duration, per-source breakdown
+- **Check before download** — query the manifest to skip already-downloaded items
+
+## Install
+
+```bash
+pip install yt-dlp-manifest
+```
+
+## Usage
+
+### Add a downloaded item
+
+```bash
+yt-dlp-manifest manifest.json add youtube dQw4w9WgXcQ --title "Never Gonna Give You Up" --file-size 4500000
+```
+
+### Check if already downloaded
+
+```bash
+yt-dlp-manifest manifest.json check youtube dQw4w9WgXcQ
+# → "Downloaded: youtube dQw4w9WgXcQ" (exit 0) or "Not found" (exit 1)
+```
+
+### Export to yt-dlp archive format
+
+```bash
+yt-dlp-manifest manifest.json export archive.txt
+# → Use with: yt-dlp --download-archive archive.txt ...
+```
+
+### Find duplicates
+
+```bash
+yt-dlp-manifest manifest.json duplicates
+```
+
+### Show statistics
+
+```bash
+yt-dlp-manifest manifest.json stats
+```
+
+### List all entries
+
+```bash
+yt-dlp-manifest manifest.json list
+```
+
+## Python API
+
+```python
+from yt_dlp_manifest import Manifest, ManifestEntry
+
+m = Manifest("downloads.json")
+m.add(ManifestEntry(source="youtube", video_id="abc123", title="My Video", file_size=5_000_000))
+m.save()
+
+if m.has("youtube", "abc123"):
+    print("Already downloaded")
+
+# Export for yt-dlp
+m.to_download_archive("archive.txt")
+
+# Check for duplicates
+dups = m.find_duplicates()
+```
+
+## Why this matters
+
+- **Bandwidth savings** — never re-download content you already have
+- **Archive integrity** — detect and clean corrupted `--download-archive` files
+- **Cross-source tracking** — find the same video downloaded from different platforms
+- **Storage awareness** — know total size and duration at a glance
+
+## Development
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+pytest -q
+```
+
+## License
+
+MIT
