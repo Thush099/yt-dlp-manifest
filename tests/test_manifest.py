@@ -109,3 +109,78 @@ class TestManifest:
         assert stats["total_size_bytes"] == 300
         assert stats["total_duration_seconds"] == 180
         assert stats["sources"]["youtube"] == 2
+
+
+class TestCorruptArchiveHandling:
+    """The README promises archive-integrity tooling: bad input must produce clear
+    errors, and unrecognised lines must never be silently deleted on save."""
+
+    def test_json_object_instead_of_list(self, tmp_path):
+        p = tmp_path / "bad.json"
+        p.write_text('{"not": "a list"}', encoding="utf-8")
+        with pytest.raises(ValueError, match="expected a JSON list"):
+            Manifest(p)
+
+    def test_invalid_json_syntax(self, tmp_path):
+        p = tmp_path / "bad.json"
+        p.write_text("[{oops", encoding="utf-8")
+        with pytest.raises(ValueError, match="not valid JSON"):
+            Manifest(p)
+
+    def test_entry_missing_required_field(self, tmp_path):
+        p = tmp_path / "bad.json"
+        p.write_text('[{"source": "youtube"}]', encoding="utf-8")
+        with pytest.raises(ValueError, match="missing required field"):
+            Manifest(p)
+
+    def test_non_object_entry(self, tmp_path):
+        p = tmp_path / "bad.json"
+        p.write_text('["youtube abc123"]', encoding="utf-8")
+        with pytest.raises(ValueError, match="not an object"):
+            Manifest(p)
+
+    def test_unknown_keys_are_ignored(self, tmp_path):
+        p = tmp_path / "ok.json"
+        p.write_text(
+            json.dumps([{"source": "youtube", "video_id": "a", "future_field": 1}]),
+            encoding="utf-8",
+        )
+        m = Manifest(p)
+        assert m.has("youtube", "a")
+
+    def test_unrecognised_text_lines_survive_save(self, tmp_path):
+        p = tmp_path / "archive.txt"
+        p.write_text("# comment\nyoutube aaa\nbareid1234567\n!!!garbage!!!\n", encoding="utf-8")
+        m = Manifest(p)
+        assert m.count == 1
+        assert m.unparsed_lines == ["bareid1234567", "!!!garbage!!!"]
+        m.add(ManifestEntry(source="vimeo", video_id="bbb"))
+        m.save()
+        content = p.read_text(encoding="utf-8")
+        assert "bareid1234567" in content and "!!!garbage!!!" in content
+        # comments are dropped only when blank/known-useless, real lines kept
+        m2 = Manifest(p)
+        assert m2.unparsed_lines == ["bareid1234567", "!!!garbage!!!"]
+        assert m2.has("youtube", "aaa") and m2.has("vimeo", "bbb")
+
+    def test_stats_reports_unparsed(self, tmp_path):
+        p = tmp_path / "archive.txt"
+        p.write_text("youtube aaa\nnotarealline\n", encoding="utf-8")
+        stats = Manifest(p).stats()
+        assert stats["unparsed_lines"] == 1
+
+
+class TestCLI:
+    def test_corrupt_file_exits_2(self, tmp_path, capsys):
+        from yt_dlp_manifest.cli import main
+        p = tmp_path / "bad.json"
+        p.write_text('{"not": "a list"}', encoding="utf-8")
+        assert main([str(p), "list"]) == 2
+        assert "expected a JSON list" in capsys.readouterr().err
+
+    def test_unparsed_warning_on_stderr(self, tmp_path, capsys):
+        from yt_dlp_manifest.cli import main
+        p = tmp_path / "archive.txt"
+        p.write_text("youtube aaa\nbareid\n", encoding="utf-8")
+        assert main([str(p), "list"]) == 0
+        assert "unrecognised line" in capsys.readouterr().err

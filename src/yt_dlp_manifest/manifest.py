@@ -40,26 +40,52 @@ def format_archive_line(entry: ManifestEntry) -> str:
     return f"{entry.source} {entry.video_id}"
 
 
+_REQUIRED_FIELDS = ("source", "video_id")
+
+
+def _entry_from_dict(item, path, index) -> ManifestEntry:
+    """Build a ManifestEntry from a JSON object, with a clear error when invalid."""
+    if not isinstance(item, dict):
+        raise ValueError(f"{path}: entry {index} is not an object (got {type(item).__name__})")
+    missing = [f for f in _REQUIRED_FIELDS if not item.get(f)]
+    if missing:
+        raise ValueError(f"{path}: entry {index} is missing required field(s): {', '.join(missing)}")
+    known = set(ManifestEntry.__dataclass_fields__)
+    return ManifestEntry(**{k: v for k, v in item.items() if k in known})
+
+
 class Manifest:
     """Persistent download manifest that tracks yt-dlp downloads across runs."""
 
     def __init__(self, path: str | Path):
         self.path = Path(path)
         self._entries: dict[str, ManifestEntry] = {}
+        # Lines a text archive contained that are not in "source id" format
+        # (comments excluded). Kept so a save never silently deletes data.
+        self.unparsed_lines: list[str] = []
         self._load()
 
     def _load(self) -> None:
         if self.path.exists():
             if self.path.suffix == ".json":
-                data = json.loads(self.path.read_text(encoding="utf-8"))
-                for item in data:
-                    entry = ManifestEntry(**item)
+                try:
+                    data = json.loads(self.path.read_text(encoding="utf-8"))
+                except json.JSONDecodeError as exc:
+                    raise ValueError(f"{self.path}: not valid JSON ({exc})") from exc
+                if not isinstance(data, list):
+                    raise ValueError(
+                        f"{self.path}: expected a JSON list of entries, got {type(data).__name__}"
+                    )
+                for index, item in enumerate(data):
+                    entry = _entry_from_dict(item, self.path, index)
                     self._entries[entry.archive_key] = entry
             else:
                 for line in self.path.read_text(encoding="utf-8").splitlines():
                     entry = parse_archive_line(line)
                     if entry:
                         self._entries[entry.archive_key] = entry
+                    elif line.strip() and not line.strip().startswith("#"):
+                        self.unparsed_lines.append(line)
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -67,8 +93,9 @@ class Manifest:
             data = [vars(e) for e in self._entries.values()]
             self.path.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
         else:
-            lines = [format_archive_line(e) for e in self._entries.values()]
-            self.path.write_text("\n".join(sorted(lines)) + "\n", encoding="utf-8")
+            lines = sorted(format_archive_line(e) for e in self._entries.values())
+            lines.extend(self.unparsed_lines)
+            self.path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     def add(self, entry: ManifestEntry) -> bool:
         """Add an entry. Returns True if new, False if already tracked."""
@@ -129,4 +156,5 @@ class Manifest:
             "total_duration_seconds": total_duration,
             "sources": sources,
             "duplicates": len(self.find_duplicates()),
+            "unparsed_lines": len(self.unparsed_lines),
         }

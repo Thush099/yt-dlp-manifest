@@ -14,8 +14,19 @@ If you archive YouTube channels or playlists with [yt-dlp](https://github.com/yt
 
 ## Install
 
+`yt-dlp-manifest` is not published on PyPI yet, so `pip install yt-dlp-manifest` will not
+work. Install it from the repository instead:
+
 ```bash
-pip install yt-dlp-manifest
+pip install "yt-dlp-manifest @ git+https://github.com/Thush099/yt-dlp-manifest.git"
+```
+
+Or work from a clone (this is also the development setup):
+
+```bash
+git clone https://github.com/Thush099/yt-dlp-manifest.git
+cd yt-dlp-manifest
+pip install -e ".[dev]"
 ```
 
 ## Usage
@@ -80,7 +91,10 @@ dups = m.find_duplicates()
 ## Why this matters
 
 - **Bandwidth savings** — never re-download content you already have
-- **Archive integrity** — detect and clean corrupted `--download-archive` files
+- **Archive integrity** — a corrupted JSON manifest fails with a clear error naming the
+  entry, and lines in a text archive that don't match `source video_id` (e.g. legacy
+  bare-ID lines from youtube-dl) are kept verbatim through `save()` and reported by
+  `stats` / a CLI warning instead of being silently dropped
 - **Cross-source tracking** — find the same video downloaded from different platforms
 - **Storage awareness** — know total size and duration at a glance
 

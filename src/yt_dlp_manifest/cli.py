@@ -54,7 +54,17 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_help()
         return 0
 
-    manifest = Manifest(args.manifest)
+    try:
+        manifest = Manifest(args.manifest)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if manifest.unparsed_lines:
+        print(
+            f"warning: {len(manifest.unparsed_lines)} unrecognised line(s) kept as-is "
+            f"(see `stats` — expected format is 'source video_id')",
+            file=sys.stderr,
+        )
 
     if args.command == "add":
         entry = ManifestEntry(
