@@ -3,7 +3,7 @@ name = "yt-dlp-manifest"
 version = "0.1.0"
 description = "Track yt-dlp downloads across runs — avoid re-downloading, validate archives, detect duplicates."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = { text = "MIT" }
 dependencies = []
 keywords = ["yt-dlp", "youtube", "download", "archive", "manifest", "deduplication"]
