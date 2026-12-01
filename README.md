@@ -44,6 +44,13 @@ yt-dlp-manifest manifest.json check youtube dQw4w9WgXcQ
 # → "Downloaded: youtube dQw4w9WgXcQ" (exit 0) or "Not found" (exit 1)
 ```
 
+### Text vs JSON manifests
+
+The manifest path decides the format. A `.json` manifest keeps title, URL, file path,
+size and duration; a plain text archive keeps only `source video_id` — the format yt-dlp
+itself reads — so `add --title ...` against a `.txt` path prints a note that the extra
+metadata was not stored rather than dropping it silently.
+
 ### Export to yt-dlp archive format
 
 ```bash
@@ -94,7 +101,9 @@ dups = m.find_duplicates()
 - **Archive integrity** — a corrupted JSON manifest fails with a clear error naming the
   entry, and lines in a text archive that don't match `source video_id` (e.g. legacy
   bare-ID lines from youtube-dl) are kept verbatim through `save()` and reported by
-  `stats` / a CLI warning instead of being silently dropped
+  `stats` / a CLI warning instead of being silently dropped. `#` comment lines you
+  add to a text archive are preserved too, and `export` writes into a new directory
+  tree instead of failing
 - **Cross-source tracking** — find the same video downloaded from different platforms
 - **Storage awareness** — know total size and duration at a glance
 

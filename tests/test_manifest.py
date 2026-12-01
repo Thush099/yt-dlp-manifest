@@ -100,6 +100,20 @@ class TestManifest:
         assert "youtube abc" in content
         assert "vimeo xyz" in content
 
+    def test_export_creates_missing_parent_directories(self, tmp_path):
+        m = Manifest(tmp_path / "test.txt")
+        m.add(ManifestEntry(source="youtube", video_id="abc"))
+        out = tmp_path / "build" / "nested" / "archive.txt"
+        assert m.to_download_archive(out) == 1
+        assert out.read_text().strip() == "youtube abc"
+
+    def test_export_omits_comments_and_junk_lines(self, tmp_path):
+        p = tmp_path / "archive.txt"
+        p.write_text("# header note\nyoutube abc\nbareid\n", encoding="utf-8")
+        out = tmp_path / "export.txt"
+        Manifest(p).to_download_archive(out)
+        assert out.read_text().strip() == "youtube abc"
+
     def test_stats(self, tmp_path):
         m = Manifest(tmp_path / "test.txt")
         m.add(ManifestEntry(source="youtube", video_id="a", file_size=100, duration_seconds=60))
@@ -158,7 +172,8 @@ class TestCorruptArchiveHandling:
         m.save()
         content = p.read_text(encoding="utf-8")
         assert "bareid1234567" in content and "!!!garbage!!!" in content
-        # comments are dropped only when blank/known-useless, real lines kept
+        # the user's own annotations are never dropped either
+        assert "# comment" in content
         m2 = Manifest(p)
         assert m2.unparsed_lines == ["bareid1234567", "!!!garbage!!!"]
         assert m2.has("youtube", "aaa") and m2.has("vimeo", "bbb")
@@ -168,6 +183,13 @@ class TestCorruptArchiveHandling:
         p.write_text("youtube aaa\nnotarealline\n", encoding="utf-8")
         stats = Manifest(p).stats()
         assert stats["unparsed_lines"] == 1
+
+    def test_comment_lines_are_not_reported_as_unparsed(self, tmp_path):
+        p = tmp_path / "archive.txt"
+        p.write_text("# keep me\nyoutube aaa\n", encoding="utf-8")
+        m = Manifest(p)
+        assert m.unparsed_lines == []
+        assert m.comment_lines == ["# keep me"]
 
 
 class TestCLI:
@@ -184,3 +206,19 @@ class TestCLI:
         p.write_text("youtube aaa\nbareid\n", encoding="utf-8")
         assert main([str(p), "list"]) == 0
         assert "unrecognised line" in capsys.readouterr().err
+
+    def test_add_to_text_archive_notes_dropped_metadata(self, tmp_path, capsys):
+        from yt_dlp_manifest.cli import main
+        p = tmp_path / "archive.txt"
+        assert main([str(p), "add", "youtube", "abc", "--title", "A Video",
+                     "--file-size", "123"]) == 0
+        err = capsys.readouterr().err
+        assert "--title" in err and "--file-size" in err and "not saved" in err
+        assert p.read_text().strip() == "youtube abc"
+
+    def test_add_to_json_manifest_keeps_metadata_silently(self, tmp_path, capsys):
+        from yt_dlp_manifest.cli import main
+        p = tmp_path / "m.json"
+        assert main([str(p), "add", "youtube", "abc", "--title", "A Video"]) == 0
+        assert "not saved" not in capsys.readouterr().err
+        assert json.loads(p.read_text())[0]["title"] == "A Video"

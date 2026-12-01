@@ -60,9 +60,12 @@ class Manifest:
     def __init__(self, path: str | Path):
         self.path = Path(path)
         self._entries: dict[str, ManifestEntry] = {}
-        # Lines a text archive contained that are not in "source id" format
-        # (comments excluded). Kept so a save never silently deletes data.
+        # Lines a text archive contained that are not in "source id" format.
+        # Kept so a save never silently deletes data.
         self.unparsed_lines: list[str] = []
+        # `#` lines a text archive contained. Also kept: users annotate their
+        # archives, and rewriting the file used to drop those notes.
+        self.comment_lines: list[str] = []
         self._load()
 
     def _load(self) -> None:
@@ -84,7 +87,9 @@ class Manifest:
                     entry = parse_archive_line(line)
                     if entry:
                         self._entries[entry.archive_key] = entry
-                    elif line.strip() and not line.strip().startswith("#"):
+                    elif line.strip().startswith("#"):
+                        self.comment_lines.append(line)
+                    elif line.strip():
                         self.unparsed_lines.append(line)
 
     def save(self) -> None:
@@ -93,7 +98,8 @@ class Manifest:
             data = [vars(e) for e in self._entries.values()]
             self.path.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
         else:
-            lines = sorted(format_archive_line(e) for e in self._entries.values())
+            lines = list(self.comment_lines)
+            lines.extend(sorted(format_archive_line(e) for e in self._entries.values()))
             lines.extend(self.unparsed_lines)
             self.path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -140,6 +146,7 @@ class Manifest:
     def to_download_archive(self, output_path: str | Path) -> int:
         """Export to yt-dlp --download-archive format. Returns entry count."""
         output = Path(output_path)
+        output.parent.mkdir(parents=True, exist_ok=True)
         lines = sorted(format_archive_line(e) for e in self._entries.values())
         output.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return len(lines)

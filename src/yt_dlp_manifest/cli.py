@@ -72,6 +72,20 @@ def main(argv: list[str] | None = None) -> int:
             title=args.title, url=args.url, file_path=args.file_path,
             file_size=args.file_size, duration_seconds=args.duration,
         )
+        dropped = [
+            flag for flag, value in (
+                ("--title", args.title), ("--url", args.url),
+                ("--file-path", args.file_path),
+                ("--file-size", args.file_size), ("--duration", args.duration),
+            ) if value
+        ]
+        if dropped and manifest.path.suffix != ".json":
+            print(
+                f"note: {manifest.path.name} is a text archive, which stores only "
+                f"'source video_id' — {', '.join(dropped)} not saved. "
+                "Use a .json manifest to keep metadata.",
+                file=sys.stderr,
+            )
         is_new = manifest.add(entry)
         manifest.save()
         print(f"{'Added' if is_new else 'Already tracked'}: {entry.archive_key}")
