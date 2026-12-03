@@ -41,6 +41,18 @@ def format_archive_line(entry: ManifestEntry) -> str:
 
 
 _REQUIRED_FIELDS = ("source", "video_id")
+_OPTIONAL_FIELD_TYPES = {
+    "title": str,
+    "url": str,
+    "downloaded_at": str,
+    "file_path": str,
+    "file_size": int,
+    "duration_seconds": int,
+}
+
+
+def _type_label(expected: type) -> str:
+    return "an integer" if expected is int else "a string"
 
 
 def _entry_from_dict(item, path, index) -> ManifestEntry:
@@ -50,6 +62,22 @@ def _entry_from_dict(item, path, index) -> ManifestEntry:
     missing = [f for f in _REQUIRED_FIELDS if not item.get(f)]
     if missing:
         raise ValueError(f"{path}: entry {index} is missing required field(s): {', '.join(missing)}")
+    for name in _REQUIRED_FIELDS:
+        if not isinstance(item[name], str):
+            raise ValueError(
+                f"{path}: entry {index} field '{name}' must be a string, "
+                f"got {type(item[name]).__name__}"
+            )
+    for name, expected in _OPTIONAL_FIELD_TYPES.items():
+        if name not in item:
+            continue
+        value = item[name]
+        valid = isinstance(value, expected) and not isinstance(value, bool)
+        if not valid:
+            raise ValueError(
+                f"{path}: entry {index} field '{name}' must be {_type_label(expected)}, "
+                f"got {type(value).__name__}"
+            )
     known = set(ManifestEntry.__dataclass_fields__)
     return ManifestEntry(**{k: v for k, v in item.items() if k in known})
 

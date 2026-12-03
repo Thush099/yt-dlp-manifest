@@ -153,6 +153,30 @@ class TestCorruptArchiveHandling:
         with pytest.raises(ValueError, match="not an object"):
             Manifest(p)
 
+    def test_non_integer_file_size_rejected(self, tmp_path):
+        p = tmp_path / "bad.json"
+        p.write_text('[{"source": "youtube", "video_id": "a", "file_size": "123"}]', encoding="utf-8")
+        with pytest.raises(ValueError, match="file_size.*integer"):
+            Manifest(p)
+
+    def test_null_duration_rejected(self, tmp_path):
+        p = tmp_path / "bad.json"
+        p.write_text('[{"source": "youtube", "video_id": "a", "duration_seconds": null}]', encoding="utf-8")
+        with pytest.raises(ValueError, match="duration_seconds.*integer"):
+            Manifest(p)
+
+    def test_boolean_file_size_rejected(self, tmp_path):
+        p = tmp_path / "bad.json"
+        p.write_text('[{"source": "youtube", "video_id": "a", "file_size": true}]', encoding="utf-8")
+        with pytest.raises(ValueError, match="file_size.*integer"):
+            Manifest(p)
+
+    def test_non_string_title_rejected(self, tmp_path):
+        p = tmp_path / "bad.json"
+        p.write_text('[{"source": "youtube", "video_id": "a", "title": 42}]', encoding="utf-8")
+        with pytest.raises(ValueError, match="title.*string"):
+            Manifest(p)
+
     def test_unknown_keys_are_ignored(self, tmp_path):
         p = tmp_path / "ok.json"
         p.write_text(
@@ -199,6 +223,13 @@ class TestCLI:
         p.write_text('{"not": "a list"}', encoding="utf-8")
         assert main([str(p), "list"]) == 2
         assert "expected a JSON list" in capsys.readouterr().err
+
+    def test_bad_metadata_exits_2(self, tmp_path, capsys):
+        from yt_dlp_manifest.cli import main
+        p = tmp_path / "bad.json"
+        p.write_text('[{"source": "youtube", "video_id": "a", "file_size": "1"}]', encoding="utf-8")
+        assert main([str(p), "stats"]) == 2
+        assert "file_size" in capsys.readouterr().err
 
     def test_unparsed_warning_on_stderr(self, tmp_path, capsys):
         from yt_dlp_manifest.cli import main

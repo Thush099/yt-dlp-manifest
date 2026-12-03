@@ -99,7 +99,8 @@ dups = m.find_duplicates()
 
 - **Bandwidth savings** — never re-download content you already have
 - **Archive integrity** — a corrupted JSON manifest fails with a clear error naming the
-  entry, and lines in a text archive that don't match `source video_id` (e.g. legacy
+  entry and the offending field (e.g. a non-integer `file_size`), and lines in a text
+  archive that don't match `source video_id` (e.g. legacy
   bare-ID lines from youtube-dl) are kept verbatim through `save()` and reported by
   `stats` / a CLI warning instead of being silently dropped. `#` comment lines you
   add to a text archive are preserved too, and `export` writes into a new directory
