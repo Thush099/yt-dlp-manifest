@@ -7,6 +7,20 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
+_OPTIONAL_FIELD_TYPES = {
+    "title": str,
+    "url": str,
+    "downloaded_at": str,
+    "file_path": str,
+    "file_size": int,
+    "duration_seconds": int,
+}
+
+
+def _type_label(expected: type) -> str:
+    return "an integer" if expected is int else "a string"
+
+
 @dataclass
 class ManifestEntry:
     """One downloaded item in the manifest."""
@@ -26,6 +40,13 @@ class ManifestEntry:
                 raise ValueError(f"{name} must be a non-empty string")
             if any(char.isspace() for char in value):
                 raise ValueError(f"{name} must not contain whitespace")
+        for name, expected in _OPTIONAL_FIELD_TYPES.items():
+            value = getattr(self, name)
+            if not isinstance(value, expected) or isinstance(value, bool):
+                raise ValueError(
+                    f"{name} must be {_type_label(expected)}, "
+                    f"got {type(value).__name__}"
+                )
 
     @property
     def archive_key(self) -> str:
@@ -49,18 +70,6 @@ def format_archive_line(entry: ManifestEntry) -> str:
 
 
 _REQUIRED_FIELDS = ("source", "video_id")
-_OPTIONAL_FIELD_TYPES = {
-    "title": str,
-    "url": str,
-    "downloaded_at": str,
-    "file_path": str,
-    "file_size": int,
-    "duration_seconds": int,
-}
-
-
-def _type_label(expected: type) -> str:
-    return "an integer" if expected is int else "a string"
 
 
 def _entry_from_dict(item, path, index) -> ManifestEntry:

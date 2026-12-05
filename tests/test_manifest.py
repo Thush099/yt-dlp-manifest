@@ -160,6 +160,22 @@ class TestManifest:
         assert stats["sources"]["youtube"] == 2
 
 
+class TestManifestEntryValidation:
+    @pytest.mark.parametrize(("field", "value", "message"), [
+        ("title", 42, "title.*string"),
+        ("url", Path("/tmp/video"), "url.*string"),
+        ("downloaded_at", 1, "downloaded_at.*string"),
+        ("file_path", ["video.mp4"], "file_path.*string"),
+        ("file_size", "123", "file_size.*integer"),
+        ("file_size", True, "file_size.*integer"),
+        ("duration_seconds", 1.5, "duration_seconds.*integer"),
+        ("duration_seconds", False, "duration_seconds.*integer"),
+    ])
+    def test_wrong_typed_optional_metadata_is_rejected(self, field, value, message):
+        with pytest.raises(ValueError, match=message):
+            ManifestEntry(source="youtube", video_id="abc", **{field: value})
+
+
 class TestCorruptArchiveHandling:
     """The README promises archive-integrity tooling: bad input must produce clear
     errors, and unrecognised lines must never be silently deleted on save."""
