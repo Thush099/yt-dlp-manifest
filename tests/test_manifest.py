@@ -28,6 +28,15 @@ class TestParseArchiveLine:
         parsed = parse_archive_line(line)
         assert parsed.video_id == "abc123"
 
+    def test_extra_tokens_are_not_parsed(self):
+        assert parse_archive_line("youtube abc extra") is None
+
+    def test_extra_spaces_are_normalized(self):
+        entry = parse_archive_line("youtube  abc")
+        assert entry is not None
+        assert entry.source == "youtube"
+        assert entry.video_id == "abc"
+
 
 class TestManifest:
     def test_add_and_check(self, tmp_path):
@@ -62,6 +71,32 @@ class TestManifest:
         assert m2.count == 2
         assert m2.has("youtube", "abc")
         assert m2.has("vimeo", "xyz")
+
+    def test_json_suffix_is_case_insensitive(self, tmp_path):
+        path = tmp_path / "manifest.JSON"
+        path.write_text(
+            json.dumps([{"source": "youtube", "video_id": "abc", "title": "T"}]),
+            encoding="utf-8",
+        )
+        m = Manifest(path)
+        assert m.has("youtube", "abc")
+        assert m.get("youtube", "abc").title == "T"
+
+        m.add(ManifestEntry(source="vimeo", video_id="xyz"))
+        m.save()
+        data = json.loads(path.read_text(encoding="utf-8"))
+        assert {entry["video_id"] for entry in data} == {"abc", "xyz"}
+        assert Manifest(path).count == 2
+
+    def test_blank_and_whitespace_keys_are_rejected(self):
+        with pytest.raises(ValueError, match="source.*non-empty"):
+            ManifestEntry(source="", video_id="abc")
+        with pytest.raises(ValueError, match="video_id.*non-empty"):
+            ManifestEntry(source="youtube", video_id="   ")
+        with pytest.raises(ValueError, match="source.*whitespace"):
+            ManifestEntry(source="you tube", video_id="abc")
+        with pytest.raises(ValueError, match="video_id.*whitespace"):
+            ManifestEntry(source="youtube", video_id="a b")
 
     def test_save_and_load_json(self, tmp_path):
         path = tmp_path / "manifest.json"
@@ -171,6 +206,12 @@ class TestCorruptArchiveHandling:
         with pytest.raises(ValueError, match="file_size.*integer"):
             Manifest(p)
 
+    def test_blank_source_rejected(self, tmp_path):
+        p = tmp_path / "bad.json"
+        p.write_text(json.dumps([{"source": " ", "video_id": "a"}]), encoding="utf-8")
+        with pytest.raises(ValueError, match="source.*non-empty"):
+            Manifest(p)
+
     def test_non_string_title_rejected(self, tmp_path):
         p = tmp_path / "bad.json"
         p.write_text('[{"source": "youtube", "video_id": "a", "title": 42}]', encoding="utf-8")
@@ -237,6 +278,13 @@ class TestCLI:
         p.write_text("youtube aaa\nbareid\n", encoding="utf-8")
         assert main([str(p), "list"]) == 0
         assert "unrecognised line" in capsys.readouterr().err
+
+    def test_add_rejects_blank_source_without_writing(self, tmp_path, capsys):
+        from yt_dlp_manifest.cli import main
+        p = tmp_path / "archive.txt"
+        assert main([str(p), "add", "", "abc"]) == 2
+        assert "non-empty" in capsys.readouterr().err
+        assert not p.exists()
 
     def test_add_to_text_archive_notes_dropped_metadata(self, tmp_path, capsys):
         from yt_dlp_manifest.cli import main

@@ -19,6 +19,14 @@ class ManifestEntry:
     file_size: int = 0
     duration_seconds: int = 0
 
+    def __post_init__(self) -> None:
+        for name in ("source", "video_id"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{name} must be a non-empty string")
+            if any(char.isspace() for char in value):
+                raise ValueError(f"{name} must not contain whitespace")
+
     @property
     def archive_key(self) -> str:
         return f"{self.source} {self.video_id}"
@@ -29,7 +37,7 @@ def parse_archive_line(line: str) -> ManifestEntry | None:
     line = line.strip()
     if not line or line.startswith("#"):
         return None
-    parts = line.split(" ", 1)
+    parts = line.split()
     if len(parts) != 2:
         return None
     return ManifestEntry(source=parts[0], video_id=parts[1])
@@ -63,10 +71,19 @@ def _entry_from_dict(item, path, index) -> ManifestEntry:
     if missing:
         raise ValueError(f"{path}: entry {index} is missing required field(s): {', '.join(missing)}")
     for name in _REQUIRED_FIELDS:
-        if not isinstance(item[name], str):
+        value = item[name]
+        if not isinstance(value, str):
             raise ValueError(
                 f"{path}: entry {index} field '{name}' must be a string, "
-                f"got {type(item[name]).__name__}"
+                f"got {type(value).__name__}"
+            )
+        if not value.strip():
+            raise ValueError(
+                f"{path}: entry {index} field '{name}' must be a non-empty string"
+            )
+        if any(char.isspace() for char in value):
+            raise ValueError(
+                f"{path}: entry {index} field '{name}' must not contain whitespace"
             )
     for name, expected in _OPTIONAL_FIELD_TYPES.items():
         if name not in item:
@@ -96,9 +113,14 @@ class Manifest:
         self.comment_lines: list[str] = []
         self._load()
 
+    @property
+    def is_json(self) -> bool:
+        """Whether this manifest uses JSON format (case-insensitive .json)."""
+        return self.path.suffix.lower() == ".json"
+
     def _load(self) -> None:
         if self.path.exists():
-            if self.path.suffix == ".json":
+            if self.is_json:
                 try:
                     data = json.loads(self.path.read_text(encoding="utf-8"))
                 except json.JSONDecodeError as exc:
@@ -122,7 +144,7 @@ class Manifest:
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        if self.path.suffix == ".json":
+        if self.is_json:
             data = [vars(e) for e in self._entries.values()]
             self.path.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
         else:

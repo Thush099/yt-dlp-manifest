@@ -67,11 +67,15 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     if args.command == "add":
-        entry = ManifestEntry(
-            source=args.source, video_id=args.video_id,
-            title=args.title, url=args.url, file_path=args.file_path,
-            file_size=args.file_size, duration_seconds=args.duration,
-        )
+        try:
+            entry = ManifestEntry(
+                source=args.source, video_id=args.video_id,
+                title=args.title, url=args.url, file_path=args.file_path,
+                file_size=args.file_size, duration_seconds=args.duration,
+            )
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
         dropped = [
             flag for flag, value in (
                 ("--title", args.title), ("--url", args.url),
@@ -79,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
                 ("--file-size", args.file_size), ("--duration", args.duration),
             ) if value
         ]
-        if dropped and manifest.path.suffix != ".json":
+        if dropped and not manifest.is_json:
             print(
                 f"note: {manifest.path.name} is a text archive, which stores only "
                 f"'source video_id' — {', '.join(dropped)} not saved. "

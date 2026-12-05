@@ -37,6 +37,8 @@ pip install -e ".[dev]"
 yt-dlp-manifest manifest.json add youtube dQw4w9WgXcQ --title "Never Gonna Give You Up" --file-size 4500000
 ```
 
+Source and video ID must be non-empty and cannot contain whitespace.
+
 ### Check if already downloaded
 
 ```bash
@@ -46,10 +48,10 @@ yt-dlp-manifest manifest.json check youtube dQw4w9WgXcQ
 
 ### Text vs JSON manifests
 
-The manifest path decides the format. A `.json` manifest keeps title, URL, file path,
-size and duration; a plain text archive keeps only `source video_id` — the format yt-dlp
-itself reads — so `add --title ...` against a `.txt` path prints a note that the extra
-metadata was not stored rather than dropping it silently.
+The manifest path decides the format; `.json` is matched case-insensitively. A `.json`
+manifest keeps title, URL, file path, size and duration; a plain text archive keeps only
+`source video_id` — the format yt-dlp itself reads — so `add --title ...` against a `.txt`
+path prints a note that the extra metadata was not stored rather than dropping it silently.
 
 ### Export to yt-dlp archive format
 
