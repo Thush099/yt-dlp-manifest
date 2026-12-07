@@ -37,13 +37,14 @@ pip install -e ".[dev]"
 yt-dlp-manifest manifest.json add youtube dQw4w9WgXcQ --title "Never Gonna Give You Up" --file-size 4500000
 ```
 
-Source and video ID must be non-empty and cannot contain whitespace.
+Source and video ID must be non-empty and cannot contain whitespace. File sizes and
+durations must be non-negative.
 
 ### Check if already downloaded
 
 ```bash
 yt-dlp-manifest manifest.json check youtube dQw4w9WgXcQ
-# → "Downloaded: youtube dQw4w9WgXcQ" (exit 0) or "Not found" (exit 1)
+# → "Downloaded: youtube dQw4w9WgXcQ" (exit 0) or "Not found: youtube dQw4w9WgXcQ" (exit 1)
 ```
 
 ### Text vs JSON manifests

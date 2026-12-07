@@ -47,6 +47,8 @@ class ManifestEntry:
                     f"{name} must be {_type_label(expected)}, "
                     f"got {type(value).__name__}"
                 )
+            if name in ("file_size", "duration_seconds") and value < 0:
+                raise ValueError(f"{name} must be >= 0, got {value}")
 
     @property
     def archive_key(self) -> str:
@@ -103,6 +105,10 @@ def _entry_from_dict(item, path, index) -> ManifestEntry:
             raise ValueError(
                 f"{path}: entry {index} field '{name}' must be {_type_label(expected)}, "
                 f"got {type(value).__name__}"
+            )
+        if name in ("file_size", "duration_seconds") and value < 0:
+            raise ValueError(
+                f"{path}: entry {index} field '{name}' must be >= 0, got {value}"
             )
     known = set(ManifestEntry.__dataclass_fields__)
     return ManifestEntry(**{k: v for k, v in item.items() if k in known})

@@ -175,6 +175,11 @@ class TestManifestEntryValidation:
         with pytest.raises(ValueError, match=message):
             ManifestEntry(source="youtube", video_id="abc", **{field: value})
 
+    @pytest.mark.parametrize("field", ["file_size", "duration_seconds"])
+    def test_negative_optional_counters_are_rejected(self, field):
+        with pytest.raises(ValueError, match=f"{field}.*>= 0"):
+            ManifestEntry(source="youtube", video_id="abc", **{field: -1})
+
 
 class TestCorruptArchiveHandling:
     """The README promises archive-integrity tooling: bad input must produce clear
@@ -220,6 +225,16 @@ class TestCorruptArchiveHandling:
         p = tmp_path / "bad.json"
         p.write_text('[{"source": "youtube", "video_id": "a", "file_size": true}]', encoding="utf-8")
         with pytest.raises(ValueError, match="file_size.*integer"):
+            Manifest(p)
+
+    @pytest.mark.parametrize("field", ["file_size", "duration_seconds"])
+    def test_negative_counter_rejected_with_entry_context(self, tmp_path, field):
+        p = tmp_path / "bad.json"
+        p.write_text(
+            json.dumps([{"source": "youtube", "video_id": "a", field: -1}]),
+            encoding="utf-8",
+        )
+        with pytest.raises(ValueError, match=rf"entry 0 field '{field}' must be >= 0"):
             Manifest(p)
 
     def test_blank_source_rejected(self, tmp_path):
@@ -300,6 +315,14 @@ class TestCLI:
         p = tmp_path / "archive.txt"
         assert main([str(p), "add", "", "abc"]) == 2
         assert "non-empty" in capsys.readouterr().err
+        assert not p.exists()
+
+    def test_add_rejects_negative_metadata_without_writing(self, tmp_path, capsys):
+        from yt_dlp_manifest.cli import main
+        p = tmp_path / "manifest.json"
+        assert main([str(p), "add", "youtube", "abc",
+                     "--file-size", "-1", "--duration", "-2"]) == 2
+        assert "file_size must be >= 0" in capsys.readouterr().err
         assert not p.exists()
 
     def test_add_to_text_archive_notes_dropped_metadata(self, tmp_path, capsys):
