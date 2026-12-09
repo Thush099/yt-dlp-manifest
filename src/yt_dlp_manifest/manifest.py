@@ -135,9 +135,14 @@ class Manifest:
 
     def _load(self) -> None:
         if self.path.exists():
+            try:
+                text = self.path.read_text(encoding="utf-8")
+            except UnicodeDecodeError as exc:
+                raise ValueError(f"{self.path}: not valid UTF-8 ({exc})") from exc
+
             if self.is_json:
                 try:
-                    data = json.loads(self.path.read_text(encoding="utf-8"))
+                    data = json.loads(text)
                 except json.JSONDecodeError as exc:
                     raise ValueError(f"{self.path}: not valid JSON ({exc})") from exc
                 if not isinstance(data, list):
@@ -146,12 +151,12 @@ class Manifest:
                     )
                 for index, item in enumerate(data):
                     entry = _entry_from_dict(item, self.path, index)
-                    self._entries[entry.archive_key] = entry
+                    self._entries.setdefault(entry.archive_key, entry)
             else:
-                for line in self.path.read_text(encoding="utf-8").splitlines():
+                for line in text.splitlines():
                     entry = parse_archive_line(line)
                     if entry:
-                        self._entries[entry.archive_key] = entry
+                        self._entries.setdefault(entry.archive_key, entry)
                     elif line.strip().startswith("#"):
                         self.comment_lines.append(line)
                     elif line.strip():

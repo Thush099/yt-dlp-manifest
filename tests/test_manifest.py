@@ -110,6 +110,21 @@ class TestManifest:
         assert entry.title == "My Video"
         assert entry.file_size == 12345
 
+    def test_duplicate_json_entries_keep_first_metadata(self, tmp_path):
+        path = tmp_path / "manifest.json"
+        path.write_text(
+            json.dumps([
+                {"source": "youtube", "video_id": "abc", "title": "first"},
+                {"source": "youtube", "video_id": "abc", "title": "second"},
+            ]),
+            encoding="utf-8",
+        )
+
+        manifest = Manifest(path)
+
+        assert manifest.count == 1
+        assert manifest.get("youtube", "abc").title == "first"
+
     def test_find_duplicates(self, tmp_path):
         m = Manifest(tmp_path / "test.txt")
         m.add(ManifestEntry(source="youtube", video_id="abc"))
@@ -196,6 +211,17 @@ class TestCorruptArchiveHandling:
         p.write_text("[{oops", encoding="utf-8")
         with pytest.raises(ValueError, match="not valid JSON"):
             Manifest(p)
+
+    @pytest.mark.parametrize(("filename", "contents"), [
+        ("bad.json", b"[\xff]"),
+        ("bad.txt", b"youtube \xff\n"),
+    ])
+    def test_invalid_utf8_is_a_path_specific_error(self, tmp_path, filename, contents):
+        p = tmp_path / filename
+        p.write_bytes(contents)
+        with pytest.raises(ValueError, match="not valid UTF-8") as exc_info:
+            Manifest(p)
+        assert str(p) in str(exc_info.value)
 
     def test_entry_missing_required_field(self, tmp_path):
         p = tmp_path / "bad.json"
@@ -295,6 +321,22 @@ class TestCLI:
         p.write_text('{"not": "a list"}', encoding="utf-8")
         assert main([str(p), "list"]) == 2
         assert "expected a JSON list" in capsys.readouterr().err
+
+    @pytest.mark.parametrize(("filename", "contents"), [
+        ("bad.json", b"[\xff]"),
+        ("bad.txt", b"youtube \xff\n"),
+    ])
+    def test_invalid_utf8_exits_2_without_traceback(
+        self, tmp_path, capsys, filename, contents
+    ):
+        from yt_dlp_manifest.cli import main
+        p = tmp_path / filename
+        p.write_bytes(contents)
+        assert main([str(p), "list"]) == 2
+        error = capsys.readouterr().err
+        assert "not valid UTF-8" in error
+        assert str(p) in error
+        assert "Traceback" not in error
 
     def test_bad_metadata_exits_2(self, tmp_path, capsys):
         from yt_dlp_manifest.cli import main
