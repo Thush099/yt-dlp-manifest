@@ -322,6 +322,15 @@ class TestCLI:
         assert main([str(p), "list"]) == 2
         assert "expected a JSON list" in capsys.readouterr().err
 
+    def test_directory_manifest_path_exits_2_without_traceback(self, tmp_path, capsys):
+        from yt_dlp_manifest.cli import main
+        p = tmp_path / "manifest.json"
+        p.mkdir()
+        assert main([str(p), "list"]) == 2
+        error = capsys.readouterr().err
+        assert str(p) in error
+        assert "Traceback" not in error
+
     @pytest.mark.parametrize(("filename", "contents"), [
         ("bad.json", b"[\xff]"),
         ("bad.txt", b"youtube \xff\n"),

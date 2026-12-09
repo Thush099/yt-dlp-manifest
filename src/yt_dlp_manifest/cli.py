@@ -56,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         manifest = Manifest(args.manifest)
-    except ValueError as exc:
+    except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     if manifest.unparsed_lines:
