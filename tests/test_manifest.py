@@ -1,8 +1,11 @@
 """Tests for yt-dlp-manifest."""
+
 import json
-import pytest
 from pathlib import Path
-from yt_dlp_manifest import Manifest, ManifestEntry, parse_archive_line, format_archive_line
+
+import pytest
+
+from yt_dlp_manifest import Manifest, ManifestEntry, format_archive_line, parse_archive_line
 
 
 class TestParseArchiveLine:
@@ -113,10 +116,12 @@ class TestManifest:
     def test_duplicate_json_entries_keep_first_metadata(self, tmp_path):
         path = tmp_path / "manifest.json"
         path.write_text(
-            json.dumps([
-                {"source": "youtube", "video_id": "abc", "title": "first"},
-                {"source": "youtube", "video_id": "abc", "title": "second"},
-            ]),
+            json.dumps(
+                [
+                    {"source": "youtube", "video_id": "abc", "title": "first"},
+                    {"source": "youtube", "video_id": "abc", "title": "second"},
+                ]
+            ),
             encoding="utf-8",
         )
 
@@ -176,16 +181,19 @@ class TestManifest:
 
 
 class TestManifestEntryValidation:
-    @pytest.mark.parametrize(("field", "value", "message"), [
-        ("title", 42, "title.*string"),
-        ("url", Path("/tmp/video"), "url.*string"),
-        ("downloaded_at", 1, "downloaded_at.*string"),
-        ("file_path", ["video.mp4"], "file_path.*string"),
-        ("file_size", "123", "file_size.*integer"),
-        ("file_size", True, "file_size.*integer"),
-        ("duration_seconds", 1.5, "duration_seconds.*integer"),
-        ("duration_seconds", False, "duration_seconds.*integer"),
-    ])
+    @pytest.mark.parametrize(
+        ("field", "value", "message"),
+        [
+            ("title", 42, "title.*string"),
+            ("url", Path("/tmp/video"), "url.*string"),
+            ("downloaded_at", 1, "downloaded_at.*string"),
+            ("file_path", ["video.mp4"], "file_path.*string"),
+            ("file_size", "123", "file_size.*integer"),
+            ("file_size", True, "file_size.*integer"),
+            ("duration_seconds", 1.5, "duration_seconds.*integer"),
+            ("duration_seconds", False, "duration_seconds.*integer"),
+        ],
+    )
     def test_wrong_typed_optional_metadata_is_rejected(self, field, value, message):
         with pytest.raises(ValueError, match=message):
             ManifestEntry(source="youtube", video_id="abc", **{field: value})
@@ -212,10 +220,13 @@ class TestCorruptArchiveHandling:
         with pytest.raises(ValueError, match="not valid JSON"):
             Manifest(p)
 
-    @pytest.mark.parametrize(("filename", "contents"), [
-        ("bad.json", b"[\xff]"),
-        ("bad.txt", b"youtube \xff\n"),
-    ])
+    @pytest.mark.parametrize(
+        ("filename", "contents"),
+        [
+            ("bad.json", b"[\xff]"),
+            ("bad.txt", b"youtube \xff\n"),
+        ],
+    )
     def test_invalid_utf8_is_a_path_specific_error(self, tmp_path, filename, contents):
         p = tmp_path / filename
         p.write_bytes(contents)
@@ -237,19 +248,25 @@ class TestCorruptArchiveHandling:
 
     def test_non_integer_file_size_rejected(self, tmp_path):
         p = tmp_path / "bad.json"
-        p.write_text('[{"source": "youtube", "video_id": "a", "file_size": "123"}]', encoding="utf-8")
+        p.write_text(
+            '[{"source": "youtube", "video_id": "a", "file_size": "123"}]', encoding="utf-8"
+        )
         with pytest.raises(ValueError, match="file_size.*integer"):
             Manifest(p)
 
     def test_null_duration_rejected(self, tmp_path):
         p = tmp_path / "bad.json"
-        p.write_text('[{"source": "youtube", "video_id": "a", "duration_seconds": null}]', encoding="utf-8")
+        p.write_text(
+            '[{"source": "youtube", "video_id": "a", "duration_seconds": null}]', encoding="utf-8"
+        )
         with pytest.raises(ValueError, match="duration_seconds.*integer"):
             Manifest(p)
 
     def test_boolean_file_size_rejected(self, tmp_path):
         p = tmp_path / "bad.json"
-        p.write_text('[{"source": "youtube", "video_id": "a", "file_size": true}]', encoding="utf-8")
+        p.write_text(
+            '[{"source": "youtube", "video_id": "a", "file_size": true}]', encoding="utf-8"
+        )
         with pytest.raises(ValueError, match="file_size.*integer"):
             Manifest(p)
 
@@ -317,6 +334,7 @@ class TestCorruptArchiveHandling:
 class TestCLI:
     def test_corrupt_file_exits_2(self, tmp_path, capsys):
         from yt_dlp_manifest.cli import main
+
         p = tmp_path / "bad.json"
         p.write_text('{"not": "a list"}', encoding="utf-8")
         assert main([str(p), "list"]) == 2
@@ -324,6 +342,7 @@ class TestCLI:
 
     def test_directory_manifest_path_exits_2_without_traceback(self, tmp_path, capsys):
         from yt_dlp_manifest.cli import main
+
         p = tmp_path / "manifest.json"
         p.mkdir()
         assert main([str(p), "list"]) == 2
@@ -331,14 +350,16 @@ class TestCLI:
         assert str(p) in error
         assert "Traceback" not in error
 
-    @pytest.mark.parametrize(("filename", "contents"), [
-        ("bad.json", b"[\xff]"),
-        ("bad.txt", b"youtube \xff\n"),
-    ])
-    def test_invalid_utf8_exits_2_without_traceback(
-        self, tmp_path, capsys, filename, contents
-    ):
+    @pytest.mark.parametrize(
+        ("filename", "contents"),
+        [
+            ("bad.json", b"[\xff]"),
+            ("bad.txt", b"youtube \xff\n"),
+        ],
+    )
+    def test_invalid_utf8_exits_2_without_traceback(self, tmp_path, capsys, filename, contents):
         from yt_dlp_manifest.cli import main
+
         p = tmp_path / filename
         p.write_bytes(contents)
         assert main([str(p), "list"]) == 2
@@ -349,6 +370,7 @@ class TestCLI:
 
     def test_bad_metadata_exits_2(self, tmp_path, capsys):
         from yt_dlp_manifest.cli import main
+
         p = tmp_path / "bad.json"
         p.write_text('[{"source": "youtube", "video_id": "a", "file_size": "1"}]', encoding="utf-8")
         assert main([str(p), "stats"]) == 2
@@ -356,6 +378,7 @@ class TestCLI:
 
     def test_unparsed_warning_on_stderr(self, tmp_path, capsys):
         from yt_dlp_manifest.cli import main
+
         p = tmp_path / "archive.txt"
         p.write_text("youtube aaa\nbareid\n", encoding="utf-8")
         assert main([str(p), "list"]) == 0
@@ -363,6 +386,7 @@ class TestCLI:
 
     def test_add_rejects_blank_source_without_writing(self, tmp_path, capsys):
         from yt_dlp_manifest.cli import main
+
         p = tmp_path / "archive.txt"
         assert main([str(p), "add", "", "abc"]) == 2
         assert "non-empty" in capsys.readouterr().err
@@ -370,23 +394,26 @@ class TestCLI:
 
     def test_add_rejects_negative_metadata_without_writing(self, tmp_path, capsys):
         from yt_dlp_manifest.cli import main
+
         p = tmp_path / "manifest.json"
-        assert main([str(p), "add", "youtube", "abc",
-                     "--file-size", "-1", "--duration", "-2"]) == 2
+        assert main([str(p), "add", "youtube", "abc", "--file-size", "-1", "--duration", "-2"]) == 2
         assert "file_size must be >= 0" in capsys.readouterr().err
         assert not p.exists()
 
     def test_add_to_text_archive_notes_dropped_metadata(self, tmp_path, capsys):
         from yt_dlp_manifest.cli import main
+
         p = tmp_path / "archive.txt"
-        assert main([str(p), "add", "youtube", "abc", "--title", "A Video",
-                     "--file-size", "123"]) == 0
+        assert (
+            main([str(p), "add", "youtube", "abc", "--title", "A Video", "--file-size", "123"]) == 0
+        )
         err = capsys.readouterr().err
         assert "--title" in err and "--file-size" in err and "not saved" in err
         assert p.read_text().strip() == "youtube abc"
 
     def test_add_to_json_manifest_keeps_metadata_silently(self, tmp_path, capsys):
         from yt_dlp_manifest.cli import main
+
         p = tmp_path / "m.json"
         assert main([str(p), "add", "youtube", "abc", "--title", "A Video"]) == 0
         assert "not saved" not in capsys.readouterr().err

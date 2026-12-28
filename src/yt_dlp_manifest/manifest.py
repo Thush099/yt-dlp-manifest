@@ -1,11 +1,10 @@
 """Core manifest logic: parse/write yt-dlp download archives, track state."""
+
 from __future__ import annotations
 
-import hashlib
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-
 
 _OPTIONAL_FIELD_TYPES = {
     "title": str,
@@ -24,8 +23,9 @@ def _type_label(expected: type) -> str:
 @dataclass
 class ManifestEntry:
     """One downloaded item in the manifest."""
-    source: str          # e.g. "youtube"
-    video_id: str        # e.g. "dQw4w9WgXcQ"
+
+    source: str  # e.g. "youtube"
+    video_id: str  # e.g. "dQw4w9WgXcQ"
     title: str = ""
     url: str = ""
     downloaded_at: str = ""
@@ -44,10 +44,13 @@ class ManifestEntry:
             value = getattr(self, name)
             if not isinstance(value, expected) or isinstance(value, bool):
                 raise ValueError(
-                    f"{name} must be {_type_label(expected)}, "
-                    f"got {type(value).__name__}"
+                    f"{name} must be {_type_label(expected)}, got {type(value).__name__}"
                 )
-            if name in ("file_size", "duration_seconds") and value < 0:
+            if (
+                name in ("file_size", "duration_seconds")
+                and isinstance(value, (int, float))
+                and value < 0
+            ):
                 raise ValueError(f"{name} must be >= 0, got {value}")
 
     @property
@@ -80,22 +83,19 @@ def _entry_from_dict(item, path, index) -> ManifestEntry:
         raise ValueError(f"{path}: entry {index} is not an object (got {type(item).__name__})")
     missing = [f for f in _REQUIRED_FIELDS if not item.get(f)]
     if missing:
-        raise ValueError(f"{path}: entry {index} is missing required field(s): {', '.join(missing)}")
+        raise ValueError(
+            f"{path}: entry {index} is missing required field(s): {', '.join(missing)}"
+        )
     for name in _REQUIRED_FIELDS:
         value = item[name]
         if not isinstance(value, str):
             raise ValueError(
-                f"{path}: entry {index} field '{name}' must be a string, "
-                f"got {type(value).__name__}"
+                f"{path}: entry {index} field '{name}' must be a string, got {type(value).__name__}"
             )
         if not value.strip():
-            raise ValueError(
-                f"{path}: entry {index} field '{name}' must be a non-empty string"
-            )
+            raise ValueError(f"{path}: entry {index} field '{name}' must be a non-empty string")
         if any(char.isspace() for char in value):
-            raise ValueError(
-                f"{path}: entry {index} field '{name}' must not contain whitespace"
-            )
+            raise ValueError(f"{path}: entry {index} field '{name}' must not contain whitespace")
     for name, expected in _OPTIONAL_FIELD_TYPES.items():
         if name not in item:
             continue
@@ -107,9 +107,7 @@ def _entry_from_dict(item, path, index) -> ManifestEntry:
                 f"got {type(value).__name__}"
             )
         if name in ("file_size", "duration_seconds") and value < 0:
-            raise ValueError(
-                f"{path}: entry {index} field '{name}' must be >= 0, got {value}"
-            )
+            raise ValueError(f"{path}: entry {index} field '{name}' must be >= 0, got {value}")
     known = set(ManifestEntry.__dataclass_fields__)
     return ManifestEntry(**{k: v for k, v in item.items() if k in known})
 
@@ -154,9 +152,9 @@ class Manifest:
                     self._entries.setdefault(entry.archive_key, entry)
             else:
                 for line in text.splitlines():
-                    entry = parse_archive_line(line)
-                    if entry:
-                        self._entries.setdefault(entry.archive_key, entry)
+                    parsed = parse_archive_line(line)
+                    if parsed:
+                        self._entries.setdefault(parsed.archive_key, parsed)
                     elif line.strip().startswith("#"):
                         self.comment_lines.append(line)
                     elif line.strip():
@@ -224,7 +222,7 @@ class Manifest:
     def stats(self) -> dict:
         total_size = sum(e.file_size for e in self._entries.values())
         total_duration = sum(e.duration_seconds for e in self._entries.values())
-        sources = {}
+        sources: dict[str, int] = {}
         for e in self._entries.values():
             sources[e.source] = sources.get(e.source, 0) + 1
         return {

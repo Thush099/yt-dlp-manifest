@@ -1,10 +1,15 @@
 """CLI for yt-dlp-manifest."""
+
 from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
+
 from .manifest import Manifest, ManifestEntry
+
+logger = logging.getLogger("yt_dlp_manifest")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -69,19 +74,27 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "add":
         try:
             entry = ManifestEntry(
-                source=args.source, video_id=args.video_id,
-                title=args.title, url=args.url, file_path=args.file_path,
-                file_size=args.file_size, duration_seconds=args.duration,
+                source=args.source,
+                video_id=args.video_id,
+                title=args.title,
+                url=args.url,
+                file_path=args.file_path,
+                file_size=args.file_size,
+                duration_seconds=args.duration,
             )
         except ValueError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
         dropped = [
-            flag for flag, value in (
-                ("--title", args.title), ("--url", args.url),
+            flag
+            for flag, value in (
+                ("--title", args.title),
+                ("--url", args.url),
                 ("--file-path", args.file_path),
-                ("--file-size", args.file_size), ("--duration", args.duration),
-            ) if value
+                ("--file-size", args.file_size),
+                ("--duration", args.duration),
+            )
+            if value
         ]
         if dropped and not manifest.is_json:
             print(
